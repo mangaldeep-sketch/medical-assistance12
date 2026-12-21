@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -380,7 +380,7 @@ footer { line-height:1.8; }
             <input id="chat-input" type="text" placeholder="Ask Asha anything..." autocomplete="off" aria-label="Your message">
             <button class="btn btn-primary" type="submit">Send</button>
           </form>
-          <p class="disclaimer">Asha provides general health information, including cautious over-the-counter (OTC) options when appropriate. It does not diagnose or prescribe. Check age restrictions and package directions with a pharmacist or trusted adult. For emergencies in India, call 112.</p>
+          <p class="disclaimer">Asha provides general information, not a medical diagnosis. For emergencies in India, call 112.</p>
         </div>
       </div>
     </section>
@@ -583,7 +583,7 @@ footer { line-height:1.8; }
       if (!cleanMessage || sending) return;
       appendMessage("You", cleanMessage);
 
-      // For explicit local-provider requests, show real map search results rather than inventing doctors.
+      // For explicit local-provider requests, show map results rather than inventing doctors.
       if (/find|search|near me|nearby/i.test(cleanMessage) && /doctor|dentist|clinic|hospital|specialist/i.test(cleanMessage)) {
         const requestedSpecialist = getSpecialist(cleanMessage);
         currentSpecialist = requestedSpecialist;
@@ -596,16 +596,20 @@ footer { line-height:1.8; }
       sendButton.disabled = true;
       sendButton.textContent = "Thinking…";
       chatHistory.push({ role: "user", content: cleanMessage });
-      const recentHistory = chatHistory.slice(-12);
+      const recentHistory = chatHistory.slice(-10);
+      const controller = new AbortController();
+      const requestTimer = setTimeout(() => controller.abort(), 27000);
+
       try {
         const response = await fetch("/api/asha", {
           method: "POST",
           cache: "no-store",
+          signal: controller.signal,
           headers: { "Content-Type": "application/json", "Accept": "application/json" },
           body: JSON.stringify({ messages: recentHistory })
         });
         const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || "Asha could not respond right now.");
+        if (!response.ok) throw new Error(data.error || `Asha request failed (${response.status}).`);
         const answer = typeof data.reply === "string" && data.reply.trim()
           ? data.reply.trim()
           : "I couldn't form a response just now. Please try asking in a different way.";
@@ -613,14 +617,13 @@ footer { line-height:1.8; }
         appendMessage("Asha", answer);
       } catch (error) {
         chatHistory.pop();
-        const networkMessage = (error instanceof TypeError && /fetch/i.test(error.message))
-          ? "I couldn't connect to the Asha server. Check that api/asha.js is deployed in the root-level api folder and that Vercel has the correct AI API key configured, then redeploy."
-          : (error.message || "Connection problem. Please try again in a moment.");
-        appendMessage("Asha", networkMessage);
-        if (error.message && /not configured|GEMINI_API_KEY|GROQ_API_KEY/i.test(error.message)) {
-          appendMessage("Asha", "The website owner needs to configure the AI API key in Vercel and redeploy the site.");
+        if (error.name === "AbortError") {
+          appendMessage("Asha", "This request took too long. Please try a shorter question. If it keeps happening, check the Vercel function logs.");
+        } else {
+          appendMessage("Asha", error.message || "Connection problem. Please try again in a moment.");
         }
       } finally {
+        clearTimeout(requestTimer);
         sending = false;
         sendButton.disabled = false;
         sendButton.textContent = "Send";
@@ -677,12 +680,9 @@ footer { line-height:1.8; }
       if (!window.L) throw new Error("The map library did not load. Refresh the page and try again.");
       if (!doctorMap) {
         doctorMap = L.map("doctor-map", { scrollWheelZoom: true }).setView([lat, lon], 14);
-        // CARTO-hosted OSM-derived tiles avoid relying on OSMF's volunteer tile server.
-        // Keep attribution visible and use only normal interactive map requests.
-        L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-          subdomains: "abcd",
-          maxZoom: 20,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors'
         }).addTo(doctorMap);
       } else {
         doctorMap.setView([lat, lon], 14);
@@ -801,53 +801,17 @@ footer { line-height:1.8; }
       try {
         ensureDoctorMap(lat, lon);
         const query = `[out:json][timeout:25];(node(around:5000,${lat},${lon})[amenity~"^(doctors|clinic|hospital)$"];way(around:5000,${lat},${lon})[amenity~"^(doctors|clinic|hospital)$"];relation(around:5000,${lat},${lon})[amenity~"^(doctors|clinic|hospital)$"];node(around:5000,${lat},${lon})[healthcare~"^(doctor|clinic)$"];way(around:5000,${lat},${lon})[healthcare~"^(doctor|clinic)$"];relation(around:5000,${lat},${lon})[healthcare~"^(doctor|clinic)$"];);out center tags;`;
-        const endpoints = [
-          "https://overpass-api.de/api/interpreter",
-          "https://overpass.kumi.systems/api/interpreter",
-          "https://overpass.private.coffee/api/interpreter"
-        ];
-        let data = null;
-        let lastError = null;
-        for (const endpoint of endpoints) {
-          try {
-            const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), 18000);
-            const response = await fetch(endpoint, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
-                "Accept": "application/json"
-              },
-              body: "data=" + encodeURIComponent(query),
-              signal: controller.signal
-            });
-            clearTimeout(timeout);
-            if (!response.ok) throw new Error(`Map data server returned ${response.status}.`);
-            data = await response.json();
-            break;
-          } catch (err) {
-            lastError = err;
-          }
-        }
-        if (!data) {
-          throw new Error("Nearby listing services are temporarily unavailable. Try again in a few minutes or use the Google Maps search link below.");
-        }
+        const response = await fetch("https://overpass-api.de/api/interpreter", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8" },
+          body: "data=" + encodeURIComponent(query)
+        });
+        if (!response.ok) throw new Error("The public map-data service is busy. Please try again shortly.");
+        const data = await response.json();
         renderProviderResults(data.elements || [], lat, lon);
       } catch (error) {
         mapStatus.textContent = error.message || "Could not load provider listings. Please try again.";
-        const fallback = document.createElement("article");
-        fallback.className = "doctor-card";
-        const heading = document.createElement("h3");
-        heading.textContent = "Map search temporarily unavailable";
-        const note = document.createElement("p");
-        note.textContent = "Public map-data servers may be busy. You can still search for nearby clinics in Google Maps.";
-        const link = document.createElement("a");
-        link.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent("doctors clinics near " + ( $("doctor-locality").value.trim() || "my location"));
-        link.target = "_blank";
-        link.rel = "noopener noreferrer";
-        link.textContent = "Search doctors in Google Maps";
-        fallback.append(heading, note, link);
-        doctorResults.replaceChildren(fallback);
+        doctorResults.innerHTML = '<div class="doctor-card"><h3>Map search unavailable</h3><p>Try again later, or open a general doctor search in your maps app.</p></div>';
       }
     }
 
@@ -857,25 +821,10 @@ footer { line-height:1.8; }
       mapStatus.textContent = "Finding that locality…";
       try {
         // This is a single user-triggered geocoding request; no autocomplete or background polling.
-        let results = [];
-        try {
-          const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(locality)}`, {
-            headers: { "Accept": "application/json" }
-          });
-          if (response.ok) results = await response.json();
-        } catch (_) {}
-        if (!results.length) {
-          const fallbackResponse = await fetch(`https://photon.komoot.io/api/?limit=1&q=${encodeURIComponent(locality)}`, {
-            headers: { "Accept": "application/json" }
-          });
-          if (!fallbackResponse.ok) throw new Error("Could not find that locality right now.");
-          const photon = await fallbackResponse.json();
-          const coordinates = photon?.features?.[0]?.geometry?.coordinates;
-          if (coordinates && coordinates.length >= 2) {
-            results = [{ lat: coordinates[1], lon: coordinates[0] }];
-          }
-        }
-        if (!results.length) throw new Error("Locality not found. Try adding the city name."); 
+        const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(locality)}`, { headers: { "Accept": "application/json" } });
+        if (!response.ok) throw new Error("Could not find that locality right now.");
+        const results = await response.json();
+        if (!results.length) throw new Error("Locality not found. Try adding the city name.");
         const lat = Number(results[0].lat), lon = Number(results[0].lon);
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) throw new Error("The location result was invalid.");
         loadNearbyProviders(lat, lon);
