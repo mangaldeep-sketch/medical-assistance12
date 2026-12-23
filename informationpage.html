@@ -546,37 +546,59 @@
       chatMessages.scrollTop = chatMessages.scrollHeight;
     }
 
-    async function sendToAsha(text) {
-      const trimmed = text.trim();
-      if (!trimmed || sending) return;
-      sending = true;
-      $("chat-submit").disabled = true;
-      appendMessage("You", trimmed);
-      chatHistory.push({ role: "user", content: trimmed });
+ async function sendToAsha(text) {
+  const trimmed = text.trim();
+  if (!trimmed || sending) return;
+  sending = true;
+  $("chat-submit").disabled = true;
+  appendMessage("You", trimmed);
+  chatHistory.push({ role: "user", content: trimmed });
 
-      try {
-        const res = await fetch("/api/asha", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            message: trimmed,
-            history: chatHistory.slice(-8),
-            location: userCoordinates
-          })
-        });
-        const data = await res.json().catch(() => ({}));
-        const reply = res.ok && data.reply
-          ? data.reply
-          : "I couldn't reach the assistant service right now. If this is urgent, call 112.";
-        appendMessage("Asha", reply);
-        chatHistory.push({ role: "assistant", content: reply });
-      } catch (_) {
-        appendMessage("Asha", "Network error while contacting Asha. Please try again or call 112 for emergencies.");
-      } finally {
-        sending = false;
-        $("chat-submit").disabled = false;
-      }
-    }
+  const pending = document.createElement("div");
+  pending.className = "message asha";
+  pending.innerHTML = "<strong>Asha: </strong>Thinking…";
+  chatMessages.appendChild(pending);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 25000);
+
+  try {
+    const res = await fetch("/api/asha", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        message: trimmed,
+        history: chatHistory.slice(-4),
+        location: userCoordinates
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    const reply = data.reply || (res.ok
+      ? "No response text returned."
+      : `Request failed (${res.status}). Call 112 for emergencies.`);
+    pending.innerHTML = "";
+    const label = document.createElement("strong");
+    label.textContent = "Asha: ";
+    pending.append(label, document.createTextNode(reply));
+    chatHistory.push({ role: "assistant", content: reply });
+  } catch (err) {
+    const msg = err?.name === "AbortError"
+      ? "Asha took too long to respond. Try a shorter message or retry."
+      : "Network error while contacting Asha. Call 112 for emergencies.";
+    pending.innerHTML = "";
+    const label = document.createElement("strong");
+    label.textContent = "Asha: ";
+    pending.append(label, document.createTextNode(msg));
+  } finally {
+    clearTimeout(timeoutId);
+    sending = false;
+    $("chat-submit").disabled = false;
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+}
+    
 
     $("ask-asha-btn").addEventListener("click", () => {
       const summary = `I just checked these symptoms: ${symptomsInput.value.trim()} (age ${ageInput.value || "not given"}). Suggested specialist: ${currentSpecialist}. What OTC safety checks and questions should I ask?`;
