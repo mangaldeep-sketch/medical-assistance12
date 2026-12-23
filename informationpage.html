@@ -142,7 +142,7 @@
     <nav class="nav" aria-label="Main navigation">
       <a href="index.html">Home</a>
       <a href="aboutpage.html">About</a>
-      <a href="#Symptom Checker">Symptom Checker</a>
+      <a href="#symptom-checker">Symptom Checker</a>
       <a href="#doctor-finder">Doctors</a>
       <a href="contact.html" class="contact-link">Contact</a>
     </nav>
@@ -424,16 +424,31 @@
       resultSection.classList.add("hidden");
     });
 
-    // Map-only module (no AI/Gemini)
-    DoctorMap.init({
-      mapId: "doctor-map",
-      resultsId: "doctor-results",
-      statusId: "doctor-map-status",
-      presetSelectId: "mh-city-preset",
-      localityInputId: "doctor-locality",
-      searchBtnId: "doctor-locality-search",
-      locateBtnId: "doctor-use-location",
-      defaultCity: "Ravet"
+    // Map-only module initialization with load guard
+    window.addEventListener("DOMContentLoaded", () => {
+      const statusEl = $("doctor-map-status");
+      const resultsEl = $("doctor-results");
+
+      if (typeof L === "undefined") {
+        statusEl.textContent = "Leaflet library failed to load.";
+        return;
+      }
+      if (typeof DoctorMap === "undefined") {
+        statusEl.textContent = "doctor-map.js not found. Place it in the same folder as this HTML file and serve over HTTP.";
+        resultsEl.innerHTML = `<div class="doctor-card"><h3>Map module missing</h3><p>Check that <code>./doctor-map.js</code> exists next to your HTML file.</p></div>`;
+        return;
+      }
+
+      DoctorMap.init({
+        mapId: "doctor-map",
+        resultsId: "doctor-results",
+        statusId: "doctor-map-status",
+        presetSelectId: "mh-city-preset",
+        localityInputId: "doctor-locality",
+        searchBtnId: "doctor-locality-search",
+        locateBtnId: "doctor-use-location",
+        defaultCity: "Ravet"
+      });
     });
   </script>
 </body>
