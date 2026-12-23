@@ -101,3 +101,340 @@
     .doctor-map-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(290px, .9fr); gap: 18px; margin-top: 20px; }
     #doctor-map { width: 100%; height: 480px; border: 1px solid var(--line); border-radius: 20px; overflow: hidden; background: var(--surface-2); z-index: 1; }
     .doctor-results { max-height: 480px; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+    .doctor-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 16px; padding: 16px; }
+    .doctor-card h3 { margin: 0 0 6px; font-size: 1.02rem; }
+    .doctor-card p { margin: 4px 0; color: var(--muted); line-height: 1.45; font-size: .92rem; overflow-wrap: anywhere; }
+    .doctor-card .badge { display: inline-block; margin-top: 4px; font-size: .78rem; color: var(--teal); background: #153a34; padding: 3px 9px; border-radius: 20px; font-weight: 700; }
+    .doctor-card button { margin-top: 10px; border: 1px solid var(--teal); border-radius: 20px; padding: 7px 14px; background: transparent; color: var(--teal); cursor: pointer; font-size: .9rem; }
+    .map-note, .map-status { color: var(--muted); font-size: .9rem; line-height: 1.5; }
+    .map-status { margin: 14px 0 0; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip { color: #102a25; }
+
+    footer { border-top: 1px solid var(--line); text-align: center; padding: 28px 18px; color: var(--muted); line-height: 1.8; }
+
+    body.light {
+      --bg: #eff8f5; --surface: #fff; --surface-2: #e5f2ee; --line: #c8ddd6;
+      --text: #102a25; --muted: #526c64; --shadow: 0 18px 50px rgba(17,65,53,.08);
+    }
+    body.light .topbar { background: rgba(239,248,245,.96); }
+    body.light .theme-btn { background: #dcefe9; }
+    body.light input, body.light textarea, body.light select { background: #f8fcfa; }
+    body.light .feature { background: #fff; }
+    body.light .doctor-card .badge { background: #d4eee7; color: #0b5d53; }
+
+    @media (max-width: 900px) {
+      .doctor-searchbar { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 850px) {
+      .topbar { flex-wrap: wrap; }
+      .nav { order: 3; width: 100%; justify-content: center; margin-left: 0; }
+      .hero { grid-template-columns: 1fr; padding-top: 48px; }
+    }
+    @media (max-width: 760px) {
+      .field-grid, .otc-grid, .doctor-searchbar, .doctor-map-layout { grid-template-columns: 1fr; }
+      #doctor-map, .doctor-results { height: 360px; max-height: 360px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" aria-label="Medical Assistance home"><span class="brand-mark">🩺</span><span>Medical Assistance</span></a>
+    <nav class="nav" aria-label="Main navigation">
+      <a href="#home">Home</a>
+      <a href="#about">About</a>
+      <a href="#symptom-checker">Symptom Checker</a>
+      <a href="#doctor-finder">Doctors</a>
+      <a href="#contact" class="contact-link">Contact</a>
+    </nav>
+    <div class="nav-actions">
+      <button class="theme-btn" id="theme-toggle" type="button" aria-label="Toggle light and dark theme">🌞</button>
+    </div>
+  </header>
+
+  <main id="home">
+    <section class="hero" id="about">
+      <div>
+        <span class="eyebrow">HEALTH GUIDANCE · 24/7</span>
+        <h1>Feeling<br>unwell? <span>Let's<br>figure it out</span><br>together.</h1>
+        <p class="hero-copy">Check your symptoms in seconds, review safe non-drug and over-the-counter (OTC) options, and find hospitals across Maharashtra.</p>
+        <div class="hero-buttons">
+          <a class="btn btn-primary" href="#symptom-checker">Quick symptom check</a>
+          <a class="btn btn-outline" href="#doctor-finder">Find doctors</a>
+        </div>
+      </div>
+      <div class="features">
+        <article class="feature"><span class="feature-icon">💊</span><h3>OTC guidance</h3><p>See common pharmacist-verified OTC options alongside home care steps.</p></article>
+        <article class="feature"><span class="feature-icon">📍</span><h3>Maharashtra directory</h3><p>Built-in listings for Ravet, Mumbai, Nagpur, Nashik, Sambhajinagar &amp; Kolhapur.</p></article>
+        <article class="feature"><span class="feature-icon">🗺️</span><h3>Interactive map</h3><p>Leaflet + OpenStreetMap directory with distance sorting from your location.</p></article>
+        <article class="feature"><span class="feature-icon">🚑</span><h3>Safety first</h3><p>Clear red-flag checks and emergency guidance (112 in India).</p></article>
+      </div>
+    </section>
+
+    <section class="section-wrap" id="symptom-checker">
+      <div class="section-heading">
+        <h2>Quick symptom check &amp; OTC guide</h2>
+        <p>Describe what you're feeling to get non-drug care steps, common OTC options, red flags, and the right specialist.</p>
+      </div>
+      <div class="panel symptom-panel">
+        <form id="symptom-form" novalidate>
+          <div class="form-row">
+            <label for="symptoms">What are you feeling?</label>
+            <textarea id="symptoms" placeholder="e.g. I have a headache and mild fever since yesterday"></textarea>
+          </div>
+          <div class="chips" id="chips-container"></div>
+          <div class="field-grid">
+            <div><label for="age">Age</label><input id="age" type="number" min="0" max="120" placeholder="30"></div>
+            <div><label for="duration">How long?</label><select id="duration"><option value="1">Less than a day</option><option value="2">2–3 days</option><option value="5">4–7 days</option><option value="8">More than a week</option></select></div>
+            <div><label for="severity">How bad?</label><select id="severity"><option value="1">Mild</option><option value="2">Moderate</option><option value="3">Severe</option></select></div>
+          </div>
+          <p id="error-msg" class="error hidden" role="alert"></p>
+          <div class="symptom-actions">
+            <button class="btn btn-primary submit-btn" type="submit">Check my symptoms</button>
+            <button class="btn btn-outline clear-btn" id="clear-form" type="button">Clear</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="panel result hidden" id="result-section" aria-live="polite">
+        <div class="result-top"><h2>Assessment &amp; Solution Summary</h2><span class="urgency" id="result-urgency"></span></div>
+        <p id="result-summary"></p>
+
+        <div class="otc-grid">
+          <div class="otc-box">
+            <h3>Non-Drug / Home Care</h3>
+            <ul id="result-homecare"></ul>
+          </div>
+          <div class="otc-box">
+            <h3>Common OTC Options (Confirm with Pharmacist)</h3>
+            <ul id="result-otc"></ul>
+          </div>
+          <div class="otc-box red-flag" style="grid-column: 1 / -1;">
+            <h3>Red Flags — Seek Urgent Care (Call 112)</h3>
+            <ul id="result-redflags"></ul>
+          </div>
+        </div>
+
+        <div class="result-bottom">
+          <div><small>Suggested type of healthcare professional</small><br><strong id="result-specialist"></strong></div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;">
+            <a class="btn btn-primary" href="#doctor-finder">View nearby doctors</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section-wrap doctor-finder" id="doctor-finder">
+      <div class="section-heading">
+        <h2>Find doctors and hospitals across Maharashtra</h2>
+        <p>Select a built-in Maharashtra hub, search any locality, or use your current location to browse nearby providers.</p>
+      </div>
+      <div class="panel">
+        <div class="doctor-searchbar">
+          <div>
+            <label for="doctor-locality">Locality or city</label>
+            <input id="doctor-locality" type="text" placeholder="e.g. Pimpri, Pune" autocomplete="off">
+          </div>
+          <div>
+            <label for="mh-city-preset">Maharashtra hub</label>
+            <select id="mh-city-preset" aria-label="Maharashtra city preset">
+              <option value="Ravet">Ravet / Pimpri-Chinchwad</option>
+              <option value="Mumbai">Mumbai</option>
+              <option value="Nagpur">Nagpur</option>
+              <option value="Nashik">Nashik</option>
+              <option value="Chhatrapati Sambhajinagar">Chhatrapati Sambhajinagar</option>
+              <option value="Kolhapur">Kolhapur</option>
+              <option value="ALL">All Maharashtra Hubs (29)</option>
+            </select>
+          </div>
+          <button class="btn btn-outline" id="doctor-locality-search" type="button">Search locality</button>
+          <button class="btn btn-primary" id="doctor-use-location" type="button">📍 Use my location</button>
+        </div>
+        <p class="map-status" id="doctor-map-status" role="status">Showing built-in directory for Ravet / Pimpri-Chinchwad.</p>
+        <div class="doctor-map-layout">
+          <div id="doctor-map" aria-label="Interactive map showing nearby doctors and clinics"></div>
+          <div class="doctor-results" id="doctor-results" aria-live="polite"></div>
+        </div>
+        <p class="map-note">Map tiles © OpenStreetMap contributors. Built-in listings include verified hospital/clinic details; confirm phone numbers, hours, and availability before visiting. Not an emergency service.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer id="contact">Medical Assistance · Contact your local healthcare provider for medical support. For emergencies in India, call 112.</footer>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="./doctor-map.js"></script>
+  <script>
+    const CHIPS = ["Headache", "Fever", "Cough", "Stomach ache", "Acidity", "Back pain", "Toothache", "Rash"];
+    const $ = (id) => document.getElementById(id);
+
+    const OTC_GUIDES = [
+      {
+        pattern: /tooth|teeth|gum|dental/,
+        specialist: "Dentist",
+        homecare: ["Rinse gently with warm salt water.", "Apply a cold compress to the outside of your cheek for 15 minutes.", "Avoid very hot, cold, or sugary foods until seen."],
+        otc: ["Paracetamol or ibuprofen for short-term pain (check dosage and avoid ibuprofen if you have stomach ulcers or kidney issues).", "Topical oral anesthetic gel (e.g., benzocaine) for temporary relief — follow age labels."]
+      },
+      {
+        pattern: /rash|itch|allergy|hives|skin|eczema/,
+        specialist: "Dermatologist",
+        homecare: ["Take a cool shower and wear loose cotton clothing.", "Apply fragrance-free moisturizer or cold compress.", "Avoid scratching and stop any new soap/lotion trigger."],
+        otc: ["Non-drowsy oral antihistamine (e.g., cetirizine or loratadine) for mild itching/allergy.", "1% hydrocortisone cream for small, localized itchy patches (do not use on infected skin or face long-term)."]
+      },
+      {
+        pattern: /acidity|heartburn|gas|indigestion|stomach|abdomen/,
+        specialist: "General Physician",
+        homecare: ["Eat smaller meals and avoid spicy, oily, or late-night food.", "Stay upright for at least 2–3 hours after eating.", "Sip plain water or Oral Rehydration Solution (ORS) if you have loose motions."],
+        otc: ["Antacid liquid/chewables (e.g., aluminium/magnesium hydroxide) for fast heartburn relief.", "H2 blocker (e.g., famotidine) or short-course PPI if frequent — confirm with a pharmacist if taking other meds."]
+      },
+      {
+        pattern: /back pain|knee|joint|bone|sprain|muscle/,
+        specialist: "Orthopedist",
+        homecare: ["Rest the joint/area and avoid heavy lifting.", "Use an ice pack for fresh sprains (first 48 hrs) or gentle heat for stiff muscles.", "Elevate a swollen limb."],
+        otc: ["Topical diclofenac gel/spray applied only to intact skin.", "Short-term paracetamol or ibuprofen with food (check interactions and stomach/kidney limits)."]
+      },
+      {
+        pattern: /cough|cold|sore throat|congestion|sinus|ear|nose/,
+        specialist: "ENT specialist",
+        homecare: ["Gargle with warm salt water and sip warm fluids with honey (no honey under 1 year old).", "Use steam inhalation or saline nasal spray for congestion."],
+        otc: ["Saline nasal drops/spray (safe for routine congestion relief).", "Lozenges for throat irritation or paracetamol for associated fever/body ache.", "Avoid combining multiple cold meds that both contain paracetamol."]
+      },
+      {
+        pattern: /headache|migraine|fever|body ache|flu/,
+        specialist: "General Physician",
+        homecare: ["Rest in a quiet, dim room and hydrate well with water or ORS.", "Place a cool, damp cloth on your forehead."],
+        otc: ["Paracetamol for fever or headache (verify daily max limit on the pack).", "Ibuprofen with food as an alternative if you have no ulcer, asthma, or kidney contraindications."]
+      }
+    ];
+
+    const DEFAULT_GUIDE = {
+      specialist: "General Physician",
+      homecare: ["Rest, stay hydrated with water/ORS, and track when symptoms started or change.", "Avoid self-medicating with leftover prescription drugs or antibiotics."],
+      otc: ["No single OTC drug fits every symptom — ask a pharmacist or doctor before taking medicine.", "If pain or fever is mild, single-ingredient paracetamol may be discussed after checking label limits."]
+    };
+
+    const RED_FLAGS = [
+      "Chest pain, tightness, or pressure.",
+      "Difficulty breathing, wheezing, or shortness of breath.",
+      "Fainting, severe confusion, slurred speech, or sudden weakness.",
+      "Uncontrolled bleeding, seizure, or swelling of tongue/throat.",
+      "High persistent fever, stiff neck, or symptoms worsening rapidly."
+    ];
+
+    const chipsContainer = $("chips-container");
+    const symptomsInput = $("symptoms");
+    const ageInput = $("age");
+    const durationSelect = $("duration");
+    const severitySelect = $("severity");
+    const errorMsg = $("error-msg");
+    const resultSection = $("result-section");
+
+    const escapeHtml = (str) => String(str).replace(/[&<>"']/g, (ch) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+
+    // Theme
+    const themeToggle = $("theme-toggle");
+    function applyTheme(theme) {
+      const isLight = theme === "light";
+      document.body.classList.toggle("light", isLight);
+      themeToggle.textContent = isLight ? "🌙" : "🌞";
+      try { localStorage.setItem("ma_theme", theme); } catch (_) {}
+    }
+    let savedTheme = "dark";
+    try { savedTheme = localStorage.getItem("ma_theme") || "dark"; } catch (_) {}
+    applyTheme(savedTheme);
+    themeToggle.addEventListener("click", () => {
+      applyTheme(document.body.classList.contains("light") ? "dark" : "light");
+    });
+
+    // Symptom chips
+    CHIPS.forEach((label) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "chip";
+      btn.textContent = label;
+      btn.addEventListener("click", () => {
+        const current = symptomsInput.value.trim();
+        if (current.toLowerCase().includes(label.toLowerCase())) return;
+        symptomsInput.value = current ? `${current}, ${label.toLowerCase()}` : label;
+        symptomsInput.focus();
+      });
+      chipsContainer.appendChild(btn);
+    });
+
+    function fillList(el, items) {
+      el.innerHTML = items.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+    }
+
+    function matchGuide(text) {
+      const lower = text.toLowerCase();
+      return OTC_GUIDES.find((g) => g.pattern.test(lower)) || DEFAULT_GUIDE;
+    }
+
+    $("symptom-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = symptomsInput.value.trim();
+      if (!text) {
+        errorMsg.textContent = "Please describe at least one symptom before checking.";
+        errorMsg.classList.remove("hidden");
+        symptomsInput.focus();
+        return;
+      }
+      errorMsg.classList.add("hidden");
+
+      const age = Number(ageInput.value);
+      const durationDays = Number(durationSelect.value);
+      const severity = Number(severitySelect.value);
+      const hasEmergencyWord = /chest pain|can't breathe|cannot breathe|shortness of breath|faint|seizure|stroke|bleeding|anaphylaxis/i.test(text);
+
+      const urgencyEl = $("result-urgency");
+      let urgencyText = "Routine / Self-Care";
+      urgencyEl.classList.remove("emergency");
+
+      if (hasEmergencyWord || severity === 3) {
+        urgencyText = "Urgent / Emergency Check";
+        urgencyEl.classList.add("emergency");
+      } else if (severity === 2 || durationDays >= 5) {
+        urgencyText = "Doctor Visit Recommended";
+      }
+
+      const guide = matchGuide(text);
+      const ageNote = Number.isFinite(age) && age > 0 && age < 12
+        ? " Pediatric dosing requires a doctor or pharmacist verification."
+        : Number.isFinite(age) && age >= 65
+          ? " Older adults should double-check drug interactions and kidney/BP limits."
+          : "";
+
+      urgencyEl.textContent = urgencyText;
+      $("result-summary").textContent =
+        `Based on "${text}" (${durationSelect.options[durationSelect.selectedIndex].text.toLowerCase()}, ${severitySelect.options[severitySelect.selectedIndex].text.toLowerCase()} severity).${ageNote}`;
+
+      fillList($("result-homecare"), guide.homecare);
+      fillList($("result-otc"), guide.otc);
+      fillList($("result-redflags"), RED_FLAGS);
+      $("result-specialist").textContent = guide.specialist;
+
+      resultSection.classList.remove("hidden");
+      resultSection.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+
+    $("clear-form").addEventListener("click", () => {
+      $("symptom-form").reset();
+      errorMsg.classList.add("hidden");
+      resultSection.classList.add("hidden");
+    });
+
+    // Map-only module (no AI/Gemini)
+    DoctorMap.init({
+      mapId: "doctor-map",
+      resultsId: "doctor-results",
+      statusId: "doctor-map-status",
+      presetSelectId: "mh-city-preset",
+      localityInputId: "doctor-locality",
+      searchBtnId: "doctor-locality-search",
+      locateBtnId: "doctor-use-location",
+      defaultCity: "Ravet"
+    });
+  </script>
+</body>
+</html>
