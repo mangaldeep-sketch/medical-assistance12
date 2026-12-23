@@ -1,7 +1,0 @@
-{
-  "functions": {
-    "api/asha.js": {
-      "maxDuration": 30
-    }
-  }
-}
